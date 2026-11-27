@@ -1,0 +1,30 @@
+{
+  "nombre": "Climatiza Sur",
+  "rubro": "instalación y service de aires acondicionados",
+  "descripcion": "Instalamos, reparamos y hacemos mantenimiento de aires acondicionados split y centrales para casas, comercios y oficinas. Garantía de 6 meses en instalaciones.",
+  "servicios": [
+    "instalación|instalar|colocar|poner",
+    "reparación|reparar|arreglar|no enfría|no anda|pierde agua",
+    "mantenimiento|service|limpieza",
+    "aire central|centralizado|conductos",
+    "carga de gas|gas|recarga"
+  ],
+  "zonas": [
+    "CABA|Capital Federal|Capital|Ciudad de Buenos Aires",
+    "Vicente López|Olivos|Florida|Munro",
+    "San Isidro|Martínez|Beccar",
+    "Tigre|Don Torcuato|Nordelta",
+    "San Martín|Villa Ballester",
+    "Tres de Febrero|Caseros|Ciudadela"
+  ],
+  "moneda": "ARS",
+  "presupuesto_minimo": 150000,
+  "presupuesto_alto": 600000,
+  "umbral_caliente": 7,
+  "umbral_tibio": 4,
+  "tono": "Cercano y breve, de vos (español rioplatense). Sin emojis. Una pregunta por mensaje.",
+  "mensaje_cierre": "Gracias. Ya tengo todo lo que necesito; un asesor te escribe a la brevedad con el presupuesto.",
+  "mensaje_cierre_frio": "Gracias por los datos. Te dejamos agendado y te escribimos cuando tengamos disponibilidad en tu zona.",
+  "mensaje_derivar": "Perfecto, te paso con una persona del equipo que te responde por acá.",
+  "mensaje_baja": "Listo, no te vamos a escribir más. Si más adelante lo necesitás, escribinos por acá."
+}

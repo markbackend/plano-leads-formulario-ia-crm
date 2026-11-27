@@ -1,0 +1,14 @@
+{
+  "estado": "listo",
+  "pruebas": "142 pasan, 0 fallan (27-11-2026: también en instalación limpia; demo OK; servidor real con 10 pedidos OK; revisar_entrega.py sin problemas)",
+  "resumen": "Seguimiento automático de leads en Python + FastAPI + SQLite: webhooks firmados del formulario propio (HMAC con hora contra reenvíos), Typeform (base64) y Meta Lead Ads (lectura del lead por Graph API, 503 para que Meta reintente si falla), más formulario público con consentimiento, campo trampa y tope por IP; dedupe por teléfono 549 normalizado, email y id de evento; primer contacto con plantilla de WhatsApp, charla de calificación con IA (Anthropic/OpenAI/falsa) validada con Pydantic y respaldo por reglas; puntaje 0-10 con motivo calculado por el backend; aviso único al vendedor; baja y derivación; seguimientos con tope, horario y ventana de 24 h sin duplicados entre hilos; estados 'failed' de Meta; CRM HubSpot/Pipedrive/Sheets por adaptadores con cola y reintentos; tablero con clave y CSRF y API JSON paginada.",
+  "revision": "6 bugs arreglados en la segunda vuelta, cada uno con su prueba en tests/test_revision.py: wa_id extranjero de 12 dígitos tomado como argentino; lead 'sin respuesta' que volvía por el formulario nunca se recontactaba; seguimientos contados desde la llegada y no desde el primer contacto (salían enseguida si el primer envío se había demorado); estados 'failed' de Meta ignorados (el lead quedaba esperando); HubSpot borraba el nombre con un PATCH vacío; un solo secreto de Meta (no servía con WhatsApp y Lead Ads en apps distintas). En las pruebas: apóstrofo visible en teléfonos '+549' en Sheets.",
+  "pendiente": [
+    "Ninguna API se probó con cuentas reales (WhatsApp, Meta Lead Ads, Typeform, HubSpot, Pipedrive, Google Sheets, Anthropic, OpenAI): solo simuladores y httpx.MockTransport con el formato de la documentación oficial. Primera vez con un cliente: prueba punta a punta con cada cuenta.",
+    "Tipo 'phone_number' en el webhook de Typeform sin confirmar en su ejemplo oficial (se aceptan también teléfonos escritos en preguntas de texto).",
+    "La categoría de las plantillas (marketing o utility) la decide Meta según el texto: impacta el costo.",
+    "Sin reparto entre varios vendedores; sin lectura de audios ni imágenes.",
+    "Pipedrive: la persona no se actualiza después de creada (solo el lead y la nota).",
+    "Una sola instancia (SQLite y bloqueos en memoria)."
+  ]
+}

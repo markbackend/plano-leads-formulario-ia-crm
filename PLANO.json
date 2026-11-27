@@ -1,0 +1,36 @@
+{
+  "nombre": "Leads: formulario web, calificación con IA por WhatsApp y CRM",
+  "sirve_para": [
+    "Recibir leads por webhook con firma verificada: formulario propio (WordPress, landing, n8n), Typeform y Meta Lead Ads (Facebook/Instagram)",
+    "Sin duplicados: teléfonos argentinos normalizados a 549..., emails en minúsculas, dedupe de reintentos por id de evento",
+    "Primer mensaje por WhatsApp con plantilla aprobada y charla de calificación con IA (necesidad, zona, urgencia, presupuesto)",
+    "Puntaje 0-10 con motivo calculado por reglas del backend (la IA extrae, no decide); caliente / tibio / frío",
+    "Aviso al vendedor por WhatsApp si el lead es caliente o pide una persona; baja y derivación",
+    "Seguimientos automáticos si no responde, con tope, horario de envío y ventana de 24 h",
+    "CRM por adaptadores con cola de reintentos: HubSpot, Pipedrive y Google Sheets",
+    "Tablero web con clave (filtros, charla de cada lead, pausar bot) y API JSON paginada"
+  ],
+  "palabras_clave_workana": [
+    "leads",
+    "calificación de leads",
+    "seguimiento de leads",
+    "formulario web",
+    "typeform",
+    "facebook lead ads",
+    "meta ads",
+    "agente de ia",
+    "chatbot whatsapp",
+    "whatsapp business api",
+    "crm",
+    "hubspot",
+    "pipedrive",
+    "google sheets",
+    "automatización comercial",
+    "fastapi",
+    "python"
+  ],
+  "lenguaje": "Python 3.12 + FastAPI + SQLite",
+  "pruebas": "142 pasan, 0 fallan",
+  "horas_adaptar": "6-12",
+  "precio_sugerido_usd": "300-700"
+}
