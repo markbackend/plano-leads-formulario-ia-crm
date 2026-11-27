@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import normalizar
 
@@ -78,7 +78,8 @@ def _armar(fuente: str, id_externo: str, valores: dict, detalle: str = "", pais:
 # ---------------------------------------------------------------------- formulario propio
 class FormularioIn(BaseModel):
     """Webhook JSON del formulario del sitio del cliente (WordPress, Elementor, landing propia, n8n...)."""
-    model_config = ConfigDict(extra="ignore")
+    # Muchos plugins mandan el teléfono o el id como número: se aceptan como texto.
+    model_config = ConfigDict(extra="ignore", coerce_numbers_to_str=True)
     id: str | None = Field(None, max_length=100, description="Id del envío (para no duplicar si el sitio reintenta)")
     nombre: str = Field("", max_length=120)
     telefono: str | None = Field(None, max_length=40)
@@ -86,10 +87,18 @@ class FormularioIn(BaseModel):
     mensaje: str = Field("", max_length=2000)
     servicio: str | None = Field(None, max_length=200)
     zona: str | None = Field(None, max_length=120)
-    presupuesto: str | int | None = Field(None)
+    presupuesto: str | int | float | None = Field(None)
     urgencia: str | None = Field(None, max_length=120)
     consentimiento: bool = False
     origen: str = Field("", max_length=200, description="Página o campaña (utm_source, etc.)")
+
+    @field_validator("consentimiento", mode="before")
+    @classmethod
+    def _consentimiento(cls, v):
+        """Casillas de WordPress/Elementor/n8n: true, "si", "sí", "on", "acepto", "1"... (vacío o null = no)."""
+        if isinstance(v, str):
+            return normalizar.sin_acentos(v) in ("1", "true", "si", "on", "yes", "acepto", "aceptado")
+        return bool(v)
 
 
 def desde_formulario(datos: FormularioIn, cuerpo: bytes, pais: str = "54") -> LeadEntrante:

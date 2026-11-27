@@ -23,6 +23,7 @@ class ErrorCRM(Exception):
     def __init__(self, mensaje: str, reintentable: bool = True, status: int | None = None):
         super().__init__(mensaje)
         self.reintentable, self.status = reintentable, status
+        self.crm_id_parcial: str | None = None  # lo que se llegó a crear antes del error (se guarda igual)
 
 
 class CRM(Protocol):
@@ -157,7 +158,18 @@ class Pipedrive:
         return int(items[0]["item"]["id"]) if items else None
 
     def guardar(self, lead: dict) -> str:
-        persona, lead_pd, nota = (str(lead.get("crm_id") or "").split(":") + ["", "", ""])[:3]
+        # Son hasta 3 pedidos (persona, lead, nota): si uno falla, lo ya creado viaja en el error para que el
+        # reintento no cree otro lead u otra persona en Pipedrive.
+        ids = (str(lead.get("crm_id") or "").split(":") + ["", "", ""])[:3]
+        try:
+            return self._guardar(lead, ids)
+        except ErrorCRM as e:
+            if any(ids):
+                e.crm_id_parcial = ":".join(ids)
+            raise
+
+    def _guardar(self, lead: dict, ids: list[str]) -> str:
+        persona, lead_pd, nota = ids
         cuerpo = {"name": lead.get("nombre") or lead.get("telefono") or lead.get("email")}
         if lead.get("email"):
             cuerpo["emails"] = [{"value": lead["email"], "primary": True, "label": "work"}]
@@ -171,6 +183,7 @@ class Pipedrive:
             else:
                 r = self.h.pedir("POST", f"{self.url}/api/v2/persons", json=cuerpo)
                 persona = str((_json(r, "Pipedrive").get("data") or {})["id"])
+            ids[0] = persona
         datos = _datos(lead)
         titulo = f"{lead.get('nombre') or 'Lead'} - {datos.get('necesidad') or lead.get('fuente')}"[:200]
         if lead.get("temperatura"):
@@ -178,10 +191,10 @@ class Pipedrive:
         if lead_pd:
             r = self.h.pedir("PATCH", f"{self.url}/api/v1/leads/{lead_pd}", json={"title": titulo})
             if r.status_code == 404:
-                lead_pd = ""
+                lead_pd = ids[1] = ""
         if not lead_pd:
             r = self.h.pedir("POST", f"{self.url}/api/v1/leads", json={"title": titulo, "person_id": int(persona)})
-            lead_pd = str((_json(r, "Pipedrive").get("data") or {})["id"])
+            lead_pd = ids[1] = str((_json(r, "Pipedrive").get("data") or {})["id"])
         if lead.get("motivo") and not nota:  # una sola nota, cuando ya hay calificación
             contenido = (f"Calificación automática: {lead.get('temperatura')} ({lead.get('puntaje')}/10). "
                          f"Motivo: {lead['motivo']}. Presupuesto: {_presupuesto(datos) or '-'}.")

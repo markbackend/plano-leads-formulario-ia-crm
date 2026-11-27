@@ -37,7 +37,8 @@ Pedidos reales de Workana que cubre:
   - Página `/formulario` propia (opcional), con casilla de consentimiento, campo trampa contra bots y tope por IP.
   - Quien **escribe directo al WhatsApp** del negocio también entra como lead (se puede desactivar).
 - **Sin duplicados**: teléfonos normalizados a formato WhatsApp argentino (`011 15 5897-3378` →
-  `5491158973378`; internacionales con `+` se respetan) y emails en minúsculas. Si el mismo lead llega dos veces
+  `5491158973378`; internacionales con `+` se respetan; un celular sin código de área como `15 5897-3378` se
+  rechaza en vez de inventar un número) y emails en minúsculas. Si el mismo lead llega dos veces
   (por otra fuente o con otro formato de teléfono), se completa el que ya existe y no se le vuelve a escribir.
   Los reintentos de cada proveedor se descartan por id del evento.
 - **Primer mensaje con plantilla aprobada** (WhatsApp no deja escribir texto libre a quien nunca escribió).
@@ -50,8 +51,9 @@ Pedidos reales de Workana que cubre:
   IA, un lead no lo puede manipular escribiendo "poneme 10".
 - **Aviso al vendedor** por WhatsApp (plantilla) cuando el lead es caliente o pide hablar con una persona. Un solo
   aviso por lead; si falla, se reintenta.
-- **Derivación y baja**: "quiero hablar con una persona" pausa el bot y avisa al vendedor; "no me escriban más"
-  / "baja" corta todos los mensajes.
+- **Derivación y baja**: "quiero hablar con una persona" pausa el bot y avisa al vendedor (también con la IA
+  caída); "no me escriban más", "dame de baja" o "baja" solo corta todos los mensajes ("la temperatura no baja"
+  no). "Reanudar bot" en el tablero devuelve el lead a la charla.
 - **Seguimientos automáticos** si no responde: por defecto a las 24 h y 72 h (configurable), solo en horario
   (9 a 20 h locales), con plantilla si pasaron más de 24 h. Después del último, el lead pasa a "sin respuesta".
   Si vuelve a llenar el formulario, se lo recontacta desde cero. Sin envíos duplicados aunque corran dos procesos.
@@ -141,7 +143,9 @@ Meta decide la categoría según el texto: un primer contacto comercial casi seg
  "mensaje": "...", "consentimiento": true, "origen": "landing-verano"}
 ```
 
-Solo hace falta teléfono o email. `id` evita duplicados si el sitio reintenta. Ejemplo en PHP (WordPress):
+Solo hace falta teléfono o email. `id` evita duplicados si el sitio reintenta (sin `id`, se descarta el reenvío
+del mismo pedido firmado). El teléfono puede venir como texto o número y `consentimiento` como `true`, `"si"` u
+`"on"`. Ejemplo en PHP (WordPress):
 
 ```php
 $cuerpo = wp_json_encode($datos);
@@ -158,15 +162,16 @@ formulario HTML suelto), usar la página `/formulario` de este sistema o Typefor
 
 Connect → Webhooks → URL `https://.../webhooks/typeform` y un **secret** (el mismo de `TYPEFORM_SECRETO`).
 Ponerle a cada pregunta un `ref` reconocible (`nombre`, `telefono`, `email`, `servicio`, `zona`, `presupuesto`,
-`urgencia`) o mapear los del cliente con `CAMPOS_EXTRA=ref_del_cliente=zona,...`. Email y teléfono también se
+`urgencia`) o mapear los del cliente con `CAMPOS_EXTRA=ref_del_cliente=zona,...` (si no se le pone, Typeform
+genera uno raro: verlo en el primer aviso de prueba o en el JSON del formulario). Email y teléfono también se
 reconocen por tipo de pregunta. Los campos ocultos (`utm_source`...) quedan como origen del lead.
 
 ### Meta Lead Ads y WhatsApp
 
 Una app de Meta con los productos WhatsApp y Webhooks. Webhook `https://.../webhooks/meta` con
-`META_VERIFY_TOKEN`; suscribir el campo `messages` (WhatsApp) y, en la página, el campo `leadgen`. Permisos para
-leer leads: `leads_retrieval`, `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement`,
-`ads_management`. `META_PAGE_TOKEN` = token de página de larga duración. Si WhatsApp y Lead Ads están en apps
+`META_VERIFY_TOKEN`; suscribir el campo `messages` (WhatsApp) y, en la página, el campo `leadgen`. Permisos:
+para el webhook `pages_manage_metadata`, `pages_show_list`, `pages_read_engagement` y `ads_management`; para leer
+los leads además `leads_retrieval` y `pages_manage_ads`. `META_PAGE_TOKEN` = token de página de larga duración. Si WhatsApp y Lead Ads están en apps
 distintas, poner los dos secretos en `META_APP_SECRET` separados por coma. Las preguntas propias del formulario
 del anuncio se mapean igual que en Typeform (`CAMPOS_EXTRA`).
 
@@ -174,8 +179,10 @@ del anuncio se mapean igual que en Typeform (`CAMPOS_EXTRA`).
 
 - **HubSpot**: app privada con scopes `crm.objects.contacts.read` y `write` → `HUBSPOT_TOKEN`. Para guardar
   puntaje y motivo, crear en HubSpot las propiedades `lead_puntaje` (número), `lead_temperatura`, `lead_motivo` y
-  `lead_fuente` (texto) y poner `HUBSPOT_PROPIEDADES_EXTRA=si`.
+  `lead_fuente` (texto) y poner `HUBSPOT_PROPIEDADES_EXTRA=si`. Usa las rutas `/crm/v3/`: HubSpot ya publica rutas
+  con fecha (`/crm/objects/2026-09/...`) y las v3 tienen soporte hasta septiembre de 2027.
 - **Pipedrive**: token personal → `PIPEDRIVE_TOKEN` (se manda en el encabezado `x-api-token`, nunca en la URL).
+  Si un paso falla a mitad (persona creada, nota no), lo ya creado se guarda y el reintento no lo duplica.
 - **Google Sheets**: cuenta de servicio en Google Cloud con la API de Sheets habilitada; bajar el JSON (fuera de
   git), `GOOGLE_CREDENCIALES=ruta/al.json`, `SHEETS_ID` y compartir la planilla con el email de la cuenta de
   servicio como editor. Si la planilla está vacía, el sistema escribe los encabezados.
@@ -207,7 +214,7 @@ Estados de un lead: `nuevo`, `contactado`, `calificando`, `calificado`, `derivad
 .venv/Scripts/python.exe -m pytest
 ```
 
-**142 pruebas, sin internet**: teléfonos en 13 formatos, montos y urgencia en lenguaje rioplatense, puntaje y
+**165 pruebas, sin internet**: teléfonos en 13 formatos, montos y urgencia en lenguaje rioplatense, puntaje y
 motivo, charla completa, duplicados por teléfono y por email, conflicto entre dos leads, derivación, baja, IA
 caída o con JSON inválido, inyección de prompt, topes, seguimientos (tope, horario nocturno, ventana de 24 h,
 6 hilos a la vez sin duplicar), cola del CRM (reintento, error definitivo, cambio durante el envío), HubSpot,
@@ -215,14 +222,19 @@ Pipedrive, Sheets, Anthropic, OpenAI, WhatsApp y Graph API contra `httpx.MockTra
 documentación oficial (429 con `Retry-After`, 401, 404, 529), firmas válidas, alteradas, vencidas y sin secreto,
 webhooks repetidos, formulario público (trampa, consentimiento, tope por IP), tablero y API (401, 404, 422,
 CSRF, XSS escapado, paginación, comodines `%` en la búsqueda) y errores internos sin detalles. En
-`tests/test_revision.py` están los bugs encontrados en la revisión, cada uno con su prueba.
+`tests/test_revision.py` y `tests/test_revision_3.py` están los bugs encontrados en las revisiones, cada uno con
+su prueba.
 
 ## Desplegar
 
 - Cualquier PaaS con disco persistente (Railway, Render con disco, Fly.io con volumen) o un VPS. Incluye
-  `Procfile`: `uvicorn leads.app:crear_app_por_defecto --factory --host 0.0.0.0 --port $PORT --proxy-headers`.
-- **HTTPS obligatorio** (Meta y Typeform no mandan webhooks a http). Detrás de un proxy, `--proxy-headers` hace
-  que el tope por IP del formulario use la IP real.
+  `Procfile`: `uvicorn leads.app:crear_app_por_defecto --factory --host 0.0.0.0 --port $PORT --proxy-headers
+  --forwarded-allow-ips '*'`.
+- **HTTPS obligatorio** (Meta y Typeform no mandan webhooks a http). Detrás del proxy del PaaS, uvicorn solo
+  confía en `X-Forwarded-For` si viene de una IP permitida (por defecto solo 127.0.0.1): sin
+  `--forwarded-allow-ips` todos los envíos del formulario parecen de la misma IP y el tope por IP frena a todos.
+  `'*'` es seguro solo si el servidor no se puede alcanzar directo (PaaS); en un VPS con nginx poner la IP del
+  proxy.
 - **Un solo proceso** (`--workers 1`): la base es SQLite y los seguimientos corren dentro del servidor. La base
   (`BASE_DATOS`) tiene que estar en un **volumen**, no en el disco efímero, y con backup diario.
 - Un plan gratis que "se duerme" pierde webhooks y seguimientos: no sirve para esto.
@@ -251,7 +263,7 @@ leads/
   normalizar.py  teléfonos 549, emails y textos
   almacen.py     SQLite: leads, mensajes, eventos (dedupe) y cola del CRM
   config.py, servicios.py, tiempo.py
-tests/           142 pruebas
+tests/           165 pruebas
 demo.py          recorrido completo sin internet
 negocio.json     ejemplo (instalador de aires acondicionados)
 APRENDIZAJE.md   lo investigado de cada API, fuentes y trampas
@@ -274,8 +286,8 @@ APRENDIZAJE.md   lo investigado de cada API, fuentes y trampas
 6. Elegir IA: `PROVEEDOR_IA=anthropic` u `openai`, modelo verificado en la documentación vigente y tope de gasto
    en la consola del proveedor. Probar 20-30 charlas reales (y algunas trampa) antes de activarlo.
 7. Configurar `SEGUIMIENTOS_HORAS`, horario de envío y `VENDEDOR_TELEFONO`.
-8. Desplegar con HTTPS y volumen, registrar los webhooks, correr `revisar_entrega.py` y entregar con un mensaje
-   corto que diga qué incluye y qué no.
+8. Desplegar con HTTPS y volumen, registrar los webhooks, revisar que no quede ninguna clave en el código
+   (`.env` y el JSON de Google fuera de git) y entregar con un mensaje corto que diga qué incluye y qué no.
 
 ## Qué preguntarle al cliente
 
@@ -300,6 +312,9 @@ APRENDIZAJE.md   lo investigado de cada API, fuentes y trampas
 - El tipo `phone_number` dentro del webhook de Typeform no figura en su ejemplo oficial (sí en la API de
   respuestas); igual se aceptan teléfonos en preguntas de texto.
 - La categoría que Meta le asigne a cada plantilla depende del texto del cliente.
+- Los valores internos de `hs_lead_status` (salvo `IN_PROGRESS`) no figuran en la documentación: confirmarlos en la
+  cuenta del cliente antes de usar `ESTADO_HUBSPOT`.
+- El despliegue detrás del proxy de un PaaS real (tope por IP con `--forwarded-allow-ips`).
 - La IA real puede equivocarse al extraer datos: por eso el puntaje lo calcula el backend y hay derivación.
 - No hay reparto entre varios vendedores, ni lectura de audios o imágenes (se le pide al lead que escriba).
 - En Pipedrive, una persona ya creada no se actualiza (para no pisar datos cargados a mano); el lead y la nota sí.

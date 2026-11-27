@@ -45,7 +45,8 @@ def telefono_ar(texto: str | None, pais_por_defecto: str = "54") -> str | None:
             if d[k:k + 2] == "15":
                 d = d[:k] + d[k + 2:]
                 break
-    if len(d) != 10:
+    # Ningún código de área argentino empieza con 1 salvo el 11: '15 5897-3378' es un celular SIN código de área.
+    if len(d) != 10 or (d.startswith("1") and not d.startswith("11")):
         raise DatoInvalido(f"No pude interpretar el teléfono {crudo!r}: pedilo con código de área (ej. 11 5897-3378)")
     return "549" + d
 

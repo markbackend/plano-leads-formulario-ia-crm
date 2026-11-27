@@ -32,8 +32,13 @@ MAX_INTENTOS_ENVIO = 5
 MAX_INTENTOS_CRM = 8
 # Errores de WhatsApp que no se arreglan reintentando (número sin WhatsApp, inválido, bloqueado...).
 ERRORES_DEFINITIVOS = {131026, 131021, 131030, 131050, 100}
-_BAJA = re.compile(r"\b(baja|stop|no me (escriban|escribas|escriban mas|escribas mas|molesten|interesa)|"
+# "baja" o "stop" solos, o un pedido explícito. La palabra suelta dentro de una frase NO ("la temperatura no baja",
+# "planta baja"): cortaría el bot a clientes reales.
+_BAJA = re.compile(r"^\W*(baja|stop|basta)\W*$|"
+                   r"\b(de baja|la baja|no me (escriban|escribas|escriban mas|escribas mas|molesten|interesa)|"
                    r"no quiero (que me escriban|mas mensajes)|dejen de escribir(me)?|borr(a|en) mi numero)\b")
+_PIDE_PERSONA = re.compile(r"\b(hablar|atienda|atender|comunicar|pasame|pasar) (con )?(una |un |a una |a un |alguna )?"
+                           r"(persona|humano|asesor|asesora|vendedor|vendedora|alguien)\b")
 _PREGUNTA_DE = {"zona": r"barrio|localidad|zona|donde", "urgencia": r"cuando|urgencia|plazo|apuro",
                 "presupuesto": r"presupuesto|monto|cuanto", "necesidad": r"necesit|servicio|que busc"}
 
@@ -146,7 +151,8 @@ class Embudo:
         turno = self.entrevistador.siguiente(datos, historial, preguntando)
         datos.update({k: v for k, v in turno.datos.items() if v not in (None, "")})
         lead = self.almacen.actualizar(lead["id"], ahora, estado="calificando", datos=datos)
-        if turno.derivar:
+        # La regla del backend también deriva: si la IA está caída (preguntas fijas) o no lo detectó.
+        if turno.derivar or _PIDE_PERSONA.search(sin_acentos(m.texto)):
             return self._derivar(lead, ahora, "pidió hablar con una persona")
         falta = extraccion.faltantes(datos)
         if not falta or lead["mensajes_lead"] >= self.config.max_preguntas:
@@ -294,6 +300,8 @@ class Embudo:
             try:
                 crm_id = self.crm.guardar({**lead, "datos": self._datos(lead)})
             except ErrorCRM as e:
+                if e.crm_id_parcial:  # lo que ya se creó en el CRM antes del error: el reintento no lo duplica
+                    self.almacen.actualizar(lead["id"], ahora, crm_id=e.crm_id_parcial)
                 intentos = self.almacen.crm_fallo(lead["id"], str(e), ahora,
                                                   MAX_INTENTOS_CRM if e.reintentable else 1)
                 log.error("CRM %s: lead %s no sincronizado (intento %d): %s", self.crm.nombre, lead["id"], intentos, e)

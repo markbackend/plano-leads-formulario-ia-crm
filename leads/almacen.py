@@ -244,8 +244,10 @@ class Almacen:
 
     def calientes_sin_aviso(self, limite: int = 50) -> list[dict]:
         with self._conexion() as c:
-            filas = c.execute("SELECT * FROM leads WHERE temperatura = 'caliente' AND estado = 'calificado' "
-                              "AND vendedor_avisado IS NULL ORDER BY id LIMIT ?", (limite,)).fetchall()
+            # Calientes ya calificados y los que pidieron una persona (si el aviso falló, se reintenta).
+            filas = c.execute("SELECT * FROM leads WHERE ((temperatura = 'caliente' AND estado = 'calificado') "
+                              "OR estado = 'derivado') AND vendedor_avisado IS NULL ORDER BY id LIMIT ?",
+                              (limite,)).fetchall()
             return [dict(f) for f in filas]
 
     def listar(self, estado: str | None = None, temperatura: str | None = None, buscar: str | None = None,

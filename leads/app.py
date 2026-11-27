@@ -167,7 +167,10 @@ def crear_app(servicios: Servicios | None = None, iniciar_tareas: bool | None = 
             datos = FormularioIn.model_validate(fuentes.json_seguro(cuerpo))
         except ValueError as e:
             raise HTTPException(422, f"Datos inválidos: {str(e)[:300]}") from None
-        return aceptar(fuentes.desde_formulario(datos, cuerpo, config.pais_telefono), tareas)
+        # Sin 'id', el id del evento sale de la firma (incluye la hora) + el cuerpo: un reenvío del mismo pedido se
+        # descarta, pero la misma persona que vuelve a llenar el formulario otro día entra de nuevo.
+        return aceptar(fuentes.desde_formulario(datos, (firma or "").encode() + b"|" + cuerpo, config.pais_telefono),
+                       tareas)
 
     @app.post("/webhooks/typeform")
     async def webhook_typeform(request: Request, tareas: BackgroundTasks,
@@ -217,14 +220,18 @@ def crear_app(servicios: Servicios | None = None, iniciar_tareas: bool | None = 
         for estado in (leer_estados(aviso) if es_whatsapp else []):
             if estado.estado == "failed":
                 tareas.add_task(s.embudo.estado_envio, estado, s.reloj())
-        leads = 0
+        leads, marcados = 0, []
         for item in fuentes.avisos_leadgen(aviso):
             if not s.almacen.evento_nuevo("meta", item["leadgen_id"], s.reloj()):
                 continue
+            marcados.append(item["leadgen_id"])
             try:  # se lee ANTES de responder: si falla, un 503 hace que Meta reintente (hasta 36 h)
                 lead_graph = await asyncio.to_thread(s.lector_meta.obtener, item["leadgen_id"])
             except ErrorMeta as e:
-                s.almacen.olvidar_evento("meta", item["leadgen_id"])
+                # Con un error FastAPI no corre las tareas ya agregadas: se olvidan TODOS los leads de este aviso
+                # para que el reintento de Meta los vuelva a procesar (si no, los anteriores se perdían).
+                for leadgen_id in marcados:
+                    s.almacen.olvidar_evento("meta", leadgen_id)
                 log.error("No se pudo leer el lead %s de Meta: %s", item["leadgen_id"], e)
                 raise HTTPException(503, "No se pudo leer el lead; reintentar") from None
             entrante = fuentes.desde_meta(lead_graph, item, s.campos_extra, config.pais_telefono)
@@ -306,7 +313,9 @@ def crear_app(servicios: Servicios | None = None, iniciar_tareas: bool | None = 
         elif accion == "reanudar_bot":
             if lead["estado"] == "baja":
                 raise HTTPException(409, "El lead pidió la baja: no se reanuda el bot")
-            lead = s.almacen.actualizar(lead_id, ahora, bot_pausado=0)
+            # Un lead derivado vuelve a la charla (si no, el bot seguía callado aunque se lo "reanudara").
+            cambios = {"estado": "calificando"} if lead["estado"] == "derivado" else {}
+            lead = s.almacen.actualizar(lead_id, ahora, bot_pausado=0, **cambios)
         elif accion == "marcar_baja":
             lead = s.almacen.actualizar(lead_id, ahora, estado="baja", bot_pausado=1)
         if accion in ("reenviar_crm", "marcar_baja") and s.crm:

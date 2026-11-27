@@ -18,8 +18,11 @@ También reutilicé lo aprendido en la guía propia (`conocimiento/`): temas 04 
 - **Trampa**: identificar las preguntas por `field.ref` (lo define quien arma el formulario y no cambia si se edita
   el título), no por el orden ni por el título. El plano tiene un mapa `TYPEFORM_REFS` editable.
 - Reintentos: espera un 2xx en menos de 30 s. Con 404/410 **desactiva el webhook**. Con 429/408/503/423 reintenta
-  cada 2-3 min por 10 h; con otros, con espera creciente. Si falla todo en 24 h lo desactiva. => responder rápido,
-  deduplicar por `event_id`, nunca devolver 404 a propósito.
+  cada 2-3 min por 10 h; con otros, con espera creciente (de 5 min a 4 h). Lo desactiva también si falla el 100%
+  de los envíos (más de 300 en 24 h o 100 en 5 min). => responder rápido, deduplicar por `event_id`, nunca
+  devolver 404 a propósito.
+- Ojo (revisión 27-11-2026): el ejemplo completo del aviso solo muestra `field.id` y `field.type`; `ref` está
+  documentado pero no hay que darlo por seguro. El plano usa `ref` y, si falta, el tipo (email, teléfono).
 - **SIN CONFIRMAR**: el tipo `phone_number` dentro del webhook (la página de ejemplo no lo muestra). La API de
   respuestas lo documenta como `"type": "phone_number", "phone_number": "+54..."` (E.164); el plano asume lo mismo y
   además normaliza cualquier formato.
@@ -141,6 +144,22 @@ También reutilicé lo aprendido en la guía propia (`conocimiento/`): temas 04 
 - Formato WhatsApp: `549` + área sin 0 + número sin 15 (13 dígitos). El `wa_id` que llega en el webhook es lo más
   confiable. Normalizador copiado de la guía (tema 17) y ampliado: internacionales con `+` se respetan.
 - Fuente secundaria (sin página oficial de Meta que lo explique para Argentina): ver tema 17 de la guía.
+
+## 9. Verificación de la revisión (27-11-2026)
+
+Se volvió a leer la documentación oficial de cada punto del README:
+- Confirmado: firma y formato de Typeform; aviso `leadgen`, lectura por Graph API, reintentos de 36 h y firma
+  `X-Hub-Signature-256` de Meta; **v27.0** es la versión vigente de Graph (salió el 4-11-2026); envío de plantillas
+  y códigos 131047, 131026 y 131050 de WhatsApp; upsert por email y búsqueda de HubSpot; `x-api-token`, personas
+  v2, leads y notas v1 de Pipedrive (sin deprecar; no hay alta de leads en v2); append/update RAW y cuotas de
+  Sheets.
+- Corregido en el README: permisos de Meta separados (webhook / lectura, falta `pages_manage_ads`); regla de
+  desactivación de Typeform; rutas con fecha de HubSpot (v3 con soporte hasta sep-2027).
+- Uvicorn (docs/settings.md del repo oficial): `--proxy-headers` solo confía en `--forwarded-allow-ips`, que por
+  defecto es 127.0.0.1. En un PaaS el proxy tiene otra IP: sin `--forwarded-allow-ips` el tope por IP del
+  formulario veía a todos como una sola IP. Arreglado en el `Procfile`.
+- SIN CONFIRMAR: los valores internos de `hs_lead_status` salvo `IN_PROGRESS` (se ven con
+  `GET /crm/v3/properties/0-1/hs_lead_status` en la cuenta del cliente).
 
 ## Qué no pude confirmar / no probé
 
