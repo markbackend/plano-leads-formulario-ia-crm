@@ -31,6 +31,7 @@ from .fuentes import ErrorMeta, FormularioIn, LeadEntrante
 from .servicios import Servicios, armar
 from .tiempo import de_texto
 from .whatsapp import Entrante, leer_estados, leer_mensajes
+from .estilo import ESTILO_BASE
 
 log = logging.getLogger("leads.app")
 
@@ -365,16 +366,16 @@ def crear_app(servicios: Servicios | None = None, iniciar_tareas: bool | None = 
         temperatura = temperatura if temperatura in TEMPERATURAS else ""
         filas = s.almacen.listar(estado or None, temperatura or None, buscar or None, "id", desde_id, 50)
         resumen = s.almacen.contar_por()
-        tarjetas = " · ".join(f"<b>{_e(k)}</b>: {v}" for k, v in resumen["por_temperatura"].items())
+        tarjetas = " ".join(f"<span class='etiqueta'>{_e(_legible(k))}: {v}</span>" for k, v in resumen["por_temperatura"].items())
         cuerpo_filas = "".join(
             f"<tr class='{_e(f['temperatura'] or '')}'><td><a href='/admin/leads/{f['id']}'>{f['id']}</a></td>"
             f"<td>{_e(_local(f['creado'], s))}</td><td>{_e(f['nombre'] or '-')}</td>"
             f"<td>{_e('+' + f['telefono'] if f['telefono'] else '')}<br><small>{_e(f['email'] or '')}</small></td>"
-            f"<td>{_e(f['fuente'])}</td><td>{_e(f['estado'])}{' (bot pausado)' if f['bot_pausado'] else ''}</td>"
+            f"<td>{_e(f['fuente'])}</td><td>{_e(_legible(f['estado']))}{' (bot pausado)' if f['bot_pausado'] else ''}</td>"
             f"<td>{_e(f['temperatura'] or '-')} {'' if f['puntaje'] is None else _e(f['puntaje']) + '/10'}</td>"
             f"<td><small>{_e(f['motivo'][:140])}</small></td><td>{_e(f['crm_estado'])}</td></tr>" for f in filas)
         opciones = lambda valores, actual: "".join(  # noqa: E731
-            f"<option value='{_e(v)}'{' selected' if v == actual else ''}>{_e(v or 'todos')}</option>" for v in ("", *valores))
+            f"<option value='{_e(v)}'{' selected' if v == actual else ''}>{_e(_legible(v) or 'todos')}</option>" for v in ("", *valores))
         siguiente = (f"<p><a href='/admin/leads?{urlencode({'estado': estado, 'temperatura': temperatura, 'buscar': buscar, 'desde_id': filas[-1]['id']})}'>"
                      "Más viejos &rarr;</a></p>") if len(filas) == 50 else ""
         cuerpo = (f"<p>Total: {resumen['total']} · {tarjetas}</p>"
@@ -478,6 +479,11 @@ def _html_formulario(s: Servicios) -> str:
             "para responder esta consulta.</label><button>Enviar</button></form>")
 
 
+def _legible(valor: str | None) -> str:
+    """Valores internos (sin_calificar) como los lee una persona (sin calificar)."""
+    return (valor or "").replace("_", " ")
+
+
 def _pagina(titulo: str, cuerpo: str) -> str:
     return f"""<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{_e(titulo)}</title>
@@ -488,7 +494,7 @@ tr.caliente{{background:#fdecea}}tr.tibio{{background:#fff7d6}}tr.frio{{backgrou
 form label{{display:block;margin:8px 0}}input,select,textarea{{font:inherit;max-width:100%}}
 form[method=get] label{{display:inline-block;margin-right:8px}}.trampa{{position:absolute;left:-5000px}}
 .charla{{list-style:none;padding:0}}.charla li{{padding:4px 8px;margin:4px 0;border-radius:6px}}
-.charla .entrante{{background:#f1f1f1}}.charla .saliente{{background:#e7f5ea;margin-left:40px}}small{{color:#666}}</style></head>
+.charla .entrante{{background:#f1f1f1}}.charla .saliente{{background:#e7f5ea;margin-left:40px}}small{{color:#666}}{ESTILO_BASE}</style></head>
 <body><h1>{_e(titulo)}</h1>{cuerpo}</body></html>"""
 
 
