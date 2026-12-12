@@ -1,6 +1,8 @@
 """Configuración por variables de entorno (.env). Cada variable está explicada en .env.example."""
 
+import difflib
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,6 +46,11 @@ def _lista_horas(nombre: str, defecto: tuple[int, ...]) -> tuple[int, ...]:
     return horas
 
 
+def _parecido(valor: str, opciones, defecto: str) -> str:
+    cercanos = difflib.get_close_matches(valor, list(opciones), n=1, cutoff=0.5)
+    return cercanos[0] if cercanos else defecto
+
+
 def _ruta(valor: str) -> Path:
     ruta = Path(valor)
     return ruta if ruta.is_absolute() else RAIZ / ruta
@@ -68,6 +75,7 @@ class Config:
     # WhatsApp Cloud API
     whatsapp_token: str = ""
     whatsapp_phone_number_id: str = ""
+    whatsapp_cuenta_id: str = ""          # WABA id: solo lo usa `python -m leads.verificar` (revisar plantillas)
     graph_version: str = "v27.0"
     graph_url: str = "https://graph.facebook.com"
     plantilla_primer_contacto: str = "primer_contacto_lead"
@@ -129,6 +137,7 @@ class Config:
             pais_telefono=e("PAIS_TELEFONO", "54").lstrip("+"),
             whatsapp_token=e("WHATSAPP_TOKEN"),
             whatsapp_phone_number_id=e("WHATSAPP_PHONE_NUMBER_ID"),
+            whatsapp_cuenta_id=e("WHATSAPP_CUENTA_ID"),
             graph_version=e("GRAPH_VERSION", "v27.0"),
             graph_url=e("GRAPH_URL", "https://graph.facebook.com").rstrip("/"),
             plantilla_primer_contacto=e("PLANTILLA_PRIMER_CONTACTO", "primer_contacto_lead"),
@@ -169,12 +178,51 @@ class Config:
         return config
 
     def validar(self) -> None:
+        """Frena el arranque con el VALOR EXACTO a poner ("Arreglo: poné ...")."""
         if self.crm not in CRMS:
-            raise ValueError(f"CRM tiene que ser uno de {', '.join(CRMS)} (vale {self.crm!r})")
+            raise ValueError(f"CRM tiene que ser uno de {', '.join(CRMS)} (vale {self.crm!r}). "
+                             f"Arreglo: poné CRM={_parecido(self.crm, CRMS, 'ninguno')}")
         if self.proveedor_ia not in PROVEEDORES_IA:
-            raise ValueError(f"PROVEEDOR_IA tiene que ser uno de {', '.join(PROVEEDORES_IA)} (vale {self.proveedor_ia!r})")
+            raise ValueError(f"PROVEEDOR_IA tiene que ser uno de {', '.join(PROVEEDORES_IA)} (vale {self.proveedor_ia!r}). "
+                             f"Arreglo: poné PROVEEDOR_IA={_parecido(self.proveedor_ia, PROVEEDORES_IA, 'falso')}")
         if self.hora_envio_desde >= self.hora_envio_hasta:
-            raise ValueError("HORA_ENVIO_DESDE tiene que ser menor que HORA_ENVIO_HASTA")
+            raise ValueError(f"HORA_ENVIO_DESDE ({self.hora_envio_desde}) tiene que ser menor que HORA_ENVIO_HASTA "
+                             f"({self.hora_envio_hasta}). Arreglo: poné HORA_ENVIO_DESDE=9 y HORA_ENVIO_HASTA=20")
+        if self.vendedor_telefono:
+            from .normalizar import DatoInvalido, telefono_ar  # noqa: PLC0415 - evita import circular
+            try:
+                normal = telefono_ar(self.vendedor_telefono, self.pais_telefono)
+            except DatoInvalido:
+                raise ValueError(f"VENDEDOR_TELEFONO no es un celular válido (vale {self.vendedor_telefono!r}). "
+                                 "Arreglo: poné VENDEDOR_TELEFONO=549 + código de área sin 0 + número sin 15, "
+                                 "ej. VENDEDOR_TELEFONO=5491158973378") from None
+            if normal != self.vendedor_telefono:
+                raise ValueError(f"VENDEDOR_TELEFONO tiene que ir en formato WhatsApp (vale {self.vendedor_telefono!r}): "
+                                 f"WhatsApp no lo encuentra así. Arreglo: poné VENDEDOR_TELEFONO={normal}")
+        if self.whatsapp_phone_number_id and not self.whatsapp_phone_number_id.isdigit():
+            raise ValueError(f"WHATSAPP_PHONE_NUMBER_ID son solo números (vale {self.whatsapp_phone_number_id!r}). "
+                             "Arreglo: copiá el 'Identificador del número de teléfono' de WhatsApp > Configuración de "
+                             "la API (no el número de teléfono)")
+        if re.fullmatch(r"549\d{10}", self.whatsapp_phone_number_id):
+            raise ValueError(f"WHATSAPP_PHONE_NUMBER_ID={self.whatsapp_phone_number_id} es un número de teléfono, no "
+                             "el id. Arreglo: copiá el 'Identificador del número de teléfono' (unos 15 dígitos) de "
+                             "WhatsApp > Configuración de la API en developers.facebook.com")
+        if not re.fullmatch(r"v\d{1,3}\.0", self.graph_version):
+            numero = re.sub(r"\D", "", self.graph_version.split(".")[0]) or "27"
+            raise ValueError(f"GRAPH_VERSION tiene la forma v27.0 (vale {self.graph_version!r}). "
+                             f"Arreglo: poné GRAPH_VERSION=v{numero}.0")
+        url_planilla = re.search(r"/spreadsheets/d/([A-Za-z0-9_-]+)", self.sheets_id)
+        if url_planilla:
+            raise ValueError("SHEETS_ID es solo el id, no la URL de la planilla. "
+                             f"Arreglo: poné SHEETS_ID={url_planilla.group(1)}")
+        from .fuentes import SINONIMOS, campos_extra  # noqa: PLC0415 - evita import circular
+        destinos = sorted(set(SINONIMOS.values()))
+        for campo, destino in campos_extra(self.campos_extra).items():
+            if destino not in destinos:
+                sugerido = SINONIMOS.get(destino.lower()) or _parecido(destino.lower(), destinos, "mensaje")
+                raise ValueError(f"CAMPOS_EXTRA: '{campo}={destino}' apunta a un campo que no existe "
+                                 f"(los campos son: {', '.join(destinos)}). Arreglo: poné {campo}={sugerido} "
+                                 "dentro de CAMPOS_EXTRA")
 
     def problemas(self) -> list[str]:
         """Lo que falta para usarlo de verdad (se muestra en /salud y al arrancar)."""

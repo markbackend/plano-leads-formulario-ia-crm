@@ -72,23 +72,71 @@ def cargar(ruta: Path) -> Negocio:
     except json.JSONDecodeError as e:
         raise ErrorNegocio(f"{ruta} no es JSON válido: {e}") from None
     if not isinstance(datos, dict) or not str(datos.get("nombre") or "").strip():
-        raise ErrorNegocio("negocio.json: falta 'nombre'")
-    try:
-        minimo, alto = int(datos.get("presupuesto_minimo", 0)), int(datos.get("presupuesto_alto", 0))
-        caliente, tibio = int(datos.get("umbral_caliente", 7)), int(datos.get("umbral_tibio", 4))
-    except (TypeError, ValueError):
-        raise ErrorNegocio("negocio.json: presupuestos y umbrales tienen que ser números enteros") from None
-    if minimo < 0 or (alto and alto < minimo):
-        raise ErrorNegocio("negocio.json: presupuesto_alto tiene que ser mayor o igual que presupuesto_minimo")
+        raise ErrorNegocio('negocio.json: falta \'nombre\'. Arreglo: poné "nombre": "<nombre comercial del cliente>"')
+    enteros = {}
+    for campo, defecto in (("presupuesto_minimo", 0), ("presupuesto_alto", 0), ("umbral_caliente", 7), ("umbral_tibio", 4)):
+        valor = datos.get(campo, defecto)
+        if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
+            valor = None
+        try:
+            enteros[campo] = int(valor)
+        except (TypeError, ValueError):
+            digitos = re.sub(r"\D", "", str(valor)) if valor is not None else ""
+            sugerido = int(digitos) if digitos else defecto
+            raise ErrorNegocio(f"negocio.json: presupuestos y umbrales tienen que ser números enteros sin puntos ni "
+                               f"comillas ('{campo}' vale {valor!r}). Arreglo: poné \"{campo}\": {sugerido}") from None
+    minimo, alto = enteros["presupuesto_minimo"], enteros["presupuesto_alto"]
+    caliente, tibio = enteros["umbral_caliente"], enteros["umbral_tibio"]
+    if minimo < 0:
+        raise ErrorNegocio(f"negocio.json: presupuesto_minimo no puede ser negativo (vale {minimo}). "
+                           "Arreglo: poné \"presupuesto_minimo\": 0")
+    if alto and alto < minimo:
+        raise ErrorNegocio(f"negocio.json: presupuesto_alto ({alto}) tiene que ser mayor o igual que presupuesto_minimo "
+                           f"({minimo}). Arreglo: poné \"presupuesto_alto\": {minimo * 4} y no toques presupuesto_minimo")
     if not 0 < tibio < caliente <= 10:
-        raise ErrorNegocio("negocio.json: tiene que cumplirse 0 < umbral_tibio < umbral_caliente <= 10")
+        raise ErrorNegocio(f"negocio.json: tiene que cumplirse 0 < umbral_tibio < umbral_caliente <= 10 (el puntaje "
+                           f"va de 0 a 10; valen {tibio} y {caliente}). Arreglo: poné \"umbral_tibio\": 4 y "
+                           "\"umbral_caliente\": 7")
+    moneda = str(datos.get("moneda", "ARS")).strip()
+    if not re.fullmatch(r"[A-Za-z]{3}", moneda):
+        sugerida = {"$": "ARS", "PESOS": "ARS", "US$": "USD", "U$S": "USD", "DOLARES": "USD", "DÓLARES": "USD",
+                    "€": "EUR"}.get(moneda.upper(), "ARS")
+        raise ErrorNegocio(f"negocio.json: 'moneda' es el código de 3 letras (vale {moneda!r}). "
+                           f"Arreglo: poné \"moneda\": \"{sugerida}\"")
+    for clave, texto in MENSAJES_POR_DEFECTO.items():
+        if not str(datos.get(clave) or "").strip():
+            raise ErrorNegocio(f"negocio.json: falta '{clave}' (sin él el bot mandaría un mensaje vacío). "
+                               f"Arreglo: poné \"{clave}\": \"{texto}\"")
+    servicios, zonas = _opciones(datos.get("servicios"), "servicios"), _opciones(datos.get("zonas"), "zonas")
+    for campo, opciones in (("servicios", servicios), ("zonas", zonas)):
+        _sin_sinonimos_repetidos(campo, opciones)
     return Negocio(
         nombre=str(datos["nombre"]).strip(), rubro=str(datos.get("rubro", "")), descripcion=str(datos.get("descripcion", "")),
-        servicios=_opciones(datos.get("servicios"), "servicios"), zonas=_opciones(datos.get("zonas"), "zonas"),
-        moneda=str(datos.get("moneda", "ARS")), presupuesto_minimo=minimo, presupuesto_alto=alto,
+        servicios=servicios, zonas=zonas,
+        moneda=moneda.upper(), presupuesto_minimo=minimo, presupuesto_alto=alto,
         umbral_caliente=caliente, umbral_tibio=tibio, tono=str(datos.get("tono", "")),
         mensajes={k: str(v) for k, v in datos.items() if k.startswith("mensaje_")},
     )
+
+
+MENSAJES_POR_DEFECTO = {
+    "mensaje_cierre": "Gracias. Ya tengo todo lo que necesito; un asesor te escribe a la brevedad.",
+    "mensaje_cierre_frio": "Gracias por los datos. Te escribimos cuando tengamos disponibilidad.",
+    "mensaje_derivar": "Perfecto, te paso con una persona del equipo que te responde por acá.",
+    "mensaje_baja": "Listo, no te vamos a escribir más. Si más adelante lo necesitás, escribinos por acá.",
+}
+
+
+def _sin_sinonimos_repetidos(campo: str, opciones: tuple[Opcion, ...]) -> None:
+    """El mismo sinónimo en dos opciones: siempre gana la primera y la otra nunca se elige."""
+    visto: dict[str, str] = {}
+    for opcion in opciones:
+        for alias in opcion.alias:
+            if alias in visto and visto[alias] != opcion.nombre:
+                raise ErrorNegocio(f"negocio.json: en '{campo}' el sinónimo '{alias}' está en '{visto[alias]}' y en "
+                                   f"'{opcion.nombre}' (siempre ganaría '{visto[alias]}'). Arreglo: sacá '{alias}' "
+                                   f"de la línea de '{opcion.nombre}'")
+            visto[alias] = opcion.nombre
 
 
 # ---------------------------------------------------------------------- puntaje

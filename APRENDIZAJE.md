@@ -161,6 +161,42 @@ Se volvió a leer la documentación oficial de cada punto del README:
 - SIN CONFIRMAR: los valores internos de `hs_lead_status` salvo `IN_PROGRESS` (se ven con
   `GET /crm/v3/properties/0-1/hs_lead_status` en la cuenta del cliente).
 
+## 10. Verificación contra la documentación (12-12-2026) y comando `leads.verificar`
+
+- Typeform, ejemplo oficial del webhook (https://www.typeform.com/developers/webhooks/example-payload/): los tipos
+  que aparecen son text, email, date, choices, choice, number, boolean y url. **`phone_number` sigue sin aparecer**
+  en el ejemplo; `ref` es opcional ("A name you can use to reference the field"). Sin cambios: se reconoce por
+  `ref`, por tipo `phone_number` y por texto. Se confirma con el primer envío real.
+- HubSpot `hs_lead_status`: la documentación pública no lista los valores internos (knowledge base de propiedades
+  por defecto, búsqueda 12-12-2026). Las etiquetas por defecto son 8 (New, Open, In Progress, Open Deal,
+  Unqualified, Attempted to Contact, Connected, Bad Timing) y cada cuenta puede editar los valores internos. En vez
+  de adivinar, `python -m leads.verificar` lee `GET /crm/v3/properties/contacts/hs_lead_status`
+  (https://developers.hubspot.com/docs/api-reference/crm-properties-v3/core/get-crm-v3-properties-objectType-propertyName)
+  y dice qué valor de `ESTADO_HUBSPOT` cambiar por cuál. El changelog de abril 2026 sobre "Customer Agent Lead
+  Status" habla de otra propiedad (`hs_customer_agent_lead_status`), no de esta.
+- Pipedrive (https://developers.pipedrive.com/docs/api/v1/Leads y /v1/Users): `POST/PATCH /api/v1/leads` siguen sin
+  aviso de deprecación y no hay alta de leads en v2; `GET /api/v1/users/me` existe.
+- Meta Lead Ads (https://developers.facebook.com/docs/marketing-api/guides/lead-ads/retrieving): `GET
+  /v27.0/{lead-id}` devuelve `created_time`, `id`, `ad_id`, `form_id` y `field_data` [{name, values}]; el ejemplo no
+  usa `fields` (pedirlos explícito es válido). Permisos: `ads_management`, `leads_retrieval`, `pages_show_list`,
+  `pages_read_engagement`, `pages_manage_ads` y, para el webhook, `pages_manage_metadata`; token de página de larga
+  duración. Coincide con el código y el README.
+- WhatsApp: `GET /{phone-number-id}` devuelve display_phone_number, verified_name, quality_rating
+  (https://developers.facebook.com/docs/whatsapp/cloud-api/reference/phone-numbers); plantillas con
+  `GET /{waba-id}/message_templates?name=` (permiso whatsapp_business_management; status APPROVED, PENDING,
+  REJECTED...) (https://developers.facebook.com/docs/graph-api/reference/whats-app-business-account/message_templates/).
+  Errores de Graph: `{"error": {message, type, code, error_subcode, fbtrace_id}}`; 190 token vencido, 10 y 200-299
+  permisos, 4 y 17 límites (https://developers.facebook.com/docs/graph-api/guides/error-handling).
+- Anthropic: `claude-haiku-5-5` existe (https://platform.claude.com/docs/en/about-claude/models/overview).
+  `GET /v1/models/{id}` devuelve `lifecycle` (active, deprecated, retired); errores
+  `{"type": "error", "error": {"type": "not_found_error" ...}}` (https://platform.claude.com/docs/en/api/errors).
+  `anthropic-version: 2023-06-01` sigue válido (la nueva 2026-10-21 quita `temperature`/`top_p`/`top_k`, que este
+  plano no manda) (https://platform.claude.com/docs/en/api/versioning).
+- Google Sheets: `GET /v4/spreadsheets/{id}` con máscara `fields`, scope spreadsheets o spreadsheets.readonly
+  (https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/get).
+- Nada de lo verificado obligó a cambiar el código de las integraciones. Lo que se agregó es el comando
+  `python -m leads.verificar` (solo GET) y la validación de `negocio.json` y `.env` con "Arreglo: poné ...".
+
 ## Qué no pude confirmar / no probé
 
 - Ninguna API se probó con cuenta real (no hay cuentas): Typeform, Meta Lead Ads, WhatsApp, HubSpot, Pipedrive,

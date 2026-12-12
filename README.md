@@ -214,7 +214,7 @@ Estados de un lead: `nuevo`, `contactado`, `calificando`, `calificado`, `derivad
 .venv/Scripts/python.exe -m pytest
 ```
 
-**165 pruebas, sin internet**: teléfonos en 13 formatos, montos y urgencia en lenguaje rioplatense, puntaje y
+**224 pruebas, sin internet**: teléfonos en 13 formatos, montos y urgencia en lenguaje rioplatense, puntaje y
 motivo, charla completa, duplicados por teléfono y por email, conflicto entre dos leads, derivación, baja, IA
 caída o con JSON inválido, inyección de prompt, topes, seguimientos (tope, horario nocturno, ventana de 24 h,
 6 hilos a la vez sin duplicar), cola del CRM (reintento, error definitivo, cambio durante el envío), HubSpot,
@@ -223,7 +223,9 @@ documentación oficial (429 con `Retry-After`, 401, 404, 529), firmas válidas, 
 webhooks repetidos, formulario público (trampa, consentimiento, tope por IP), tablero y API (401, 404, 422,
 CSRF, XSS escapado, paginación, comodines `%` en la búsqueda) y errores internos sin detalles. En
 `tests/test_revision.py` y `tests/test_revision_3.py` están los bugs encontrados en las revisiones, cada uno con
-su prueba.
+su prueba. `tests/test_verificar.py`: el comando de primera conexión contra las respuestas de error de cada API
+(según su documentación); `tests/test_arreglos.py`: datos absurdos del cliente que frenan el arranque con el valor
+exacto a poner.
 
 ## Desplegar
 
@@ -256,6 +258,7 @@ leads/
   fuentes.py     formulario propio, Typeform, Meta Lead Ads (+ lector de la Graph API)
   firmas.py      firmas HMAC de cada fuente
   ia.py          proveedores (Anthropic, OpenAI, falso), prompt y validación del JSON
+  verificar.py   primera conexión real con las cuentas del cliente (solo lectura)
   extraccion.py  reglas: montos, urgencia, zona y necesidad (respaldo de la IA)
   negocio.py     negocio.json y el puntaje con motivo
   crm.py         HubSpot, Pipedrive, Google Sheets y CRM falso
@@ -263,11 +266,41 @@ leads/
   normalizar.py  teléfonos 549, emails y textos
   almacen.py     SQLite: leads, mensajes, eventos (dedupe) y cola del CRM
   config.py, servicios.py, tiempo.py
-tests/           165 pruebas
+tests/           224 pruebas
 demo.py          recorrido completo sin internet
 negocio.json     ejemplo (instalador de aires acondicionados)
 APRENDIZAJE.md   lo investigado de cada API, fuentes y trampas
 ```
+
+## PRIMERA VEZ CON EL CLIENTE
+
+Qué pedirle, en este orden (lo que tarda Meta va primero):
+
+| # | Qué | Quién / dónde | Tarda |
+|---|---|---|---|
+| 1 | Las 3 plantillas de WhatsApp mandadas a aprobar (textos en la tabla de arriba) | el cliente, en Meta | minutos a 1 día |
+| 2 | `WHATSAPP_TOKEN` permanente (usuario del sistema), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_CUENTA_ID` y `META_APP_SECRET` | Meta Business | 30 min |
+| 3 | Si usa anuncios: `META_PAGE_TOKEN` de larga duración con los permisos de Lead Ads | Meta Business | 30 min |
+| 4 | Token del CRM (HubSpot app privada / Pipedrive / JSON de Google + planilla compartida) | el cliente | 15 min |
+| 5 | Clave de IA con tope de gasto (si quiere IA) | consola del proveedor | 10 min |
+| 6 | Servicios, zonas, presupuestos y celular del vendedor para `negocio.json` y `.env` | charla con el cliente | 30 min |
+
+Con eso cargado en `.env`, antes de arrancar el servidor:
+
+```bash
+.venv/Scripts/python.exe -m leads.verificar
+```
+
+Hace solo pedidos de lectura (no manda mensajes ni crea contactos) a cada servicio que esté activado y dice
+`OK`, `AVISO` o `FALTA` con el paso exacto. Revisa: número de WhatsApp y token; las 3 plantillas (existen,
+aprobadas, idioma y cantidad de parámetros); token de página de Lead Ads; HubSpot (token, scopes, valores de
+`hs_lead_status` de esa cuenta y propiedades extra), Pipedrive (token y acceso a leads), Google Sheets (JSON,
+planilla compartida con la cuenta de servicio, API habilitada, pestaña) y el modelo de IA. Si sale todo `OK`:
+un lead de prueba por cada fuente (Lead Ads tiene una herramienta de prueba:
+developers.facebook.com/tools/lead-ads-testing). Total típico desde que llegan los datos: 1-2 horas.
+
+Al arrancar, un dato absurdo en `negocio.json` o `.env` frena el inicio con el valor a poner, por ejemplo
+`VENDEDOR_TELEFONO tiene que ir en formato WhatsApp ... Arreglo: poné VENDEDOR_TELEFONO=5491158973378`.
 
 ## CÓMO ADAPTARLO A UN CLIENTE
 
@@ -309,11 +342,11 @@ APRENDIZAJE.md   lo investigado de cada API, fuentes y trampas
   Pipedrive, Google Sheets, Anthropic, OpenAI. Las integraciones se probaron con simuladores y
   `httpx.MockTransport` armados con el formato de la documentación oficial (ver `APRENDIZAJE.md`). La primera
   vez con cada cuenta hay que hacer una prueba punta a punta.
-- El tipo `phone_number` dentro del webhook de Typeform no figura en su ejemplo oficial (sí en la API de
-  respuestas); igual se aceptan teléfonos en preguntas de texto.
+- El tipo `phone_number` dentro del webhook de Typeform no figura en su ejemplo oficial (revisado el 12-12-2026;
+  sí en la API de respuestas); igual se aceptan teléfonos en preguntas de texto.
 - La categoría que Meta le asigne a cada plantilla depende del texto del cliente.
-- Los valores internos de `hs_lead_status` (salvo `IN_PROGRESS`) no figuran en la documentación: confirmarlos en la
-  cuenta del cliente antes de usar `ESTADO_HUBSPOT`.
+- Los valores internos de `hs_lead_status` no figuran en la documentación y cada cuenta los puede cambiar:
+  `python -m leads.verificar` los lee de la cuenta del cliente y dice cuál cambiar en `ESTADO_HUBSPOT`.
 - El despliegue detrás del proxy de un PaaS real (tope por IP con `--forwarded-allow-ips`).
 - La IA real puede equivocarse al extraer datos: por eso el puntaje lo calcula el backend y hay derivación.
 - No hay reparto entre varios vendedores, ni lectura de audios o imágenes (se le pide al lead que escriba).
